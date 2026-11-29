@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lecturer Dashboard · Lecture Attendance</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/lecturer.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="frame header-content">
+      <a class="brand" href="/">Lecture Attendance</a>
+      <div class="account" id="account" hidden>
+        <span id="account-name"></span>
+        <button type="button" class="text-button" id="sign-out">Sign out</button>
+      </div>
+    </div>
+  </header>
+  <main class="frame">
+    <h1>Lecturer dashboard</h1>
+    <p id="page-status" class="status" role="status">Loading dashboard…</p>
+    <section id="login-panel" class="panel narrow" hidden>
+      <h2>Lecturer sign-in</h2>
+      <form id="login-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required maxlength="48">
+        <label for="password">Password</label>
+        <input id="password" type="password" name="password" autocomplete="current-password" required maxlength="128">
+        <button type="submit">Sign in</button>
+        <p id="login-status" class="status" role="status"></p>
+      </form>
+    </section>
+    <div id="dashboard" hidden>
+      <div class="form-grid">
+        <section class="panel">
+          <h2>Open a session</h2>
+          <form id="session-form">
+            <label for="course">Course</label>
+            <select id="course" name="courseId" required></select>
+            <label for="session-title">Session title</label>
+            <input id="session-title" name="title" maxlength="80" required placeholder="e.g. Lecture 1">
+            <label for="duration">Attendance window</label>
+            <select id="duration" name="durationMinutes">
+              <option value="5">5 minutes</option>
+              <option value="10" selected>10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+            </select>
+            <button type="submit">Open session</button>
+            <p id="form-status" class="status" role="status"></p>
+          </form>
+        </section>
+        <section class="panel" aria-labelledby="session-heading">
+          <h2 id="session-heading">Session history</h2>
+          <label for="session-list">Sessions for the selected course</label>
+          <select id="session-list" disabled>
+            <option value="">No sessions yet</option>
+          </select>
+          <div id="session-detail" hidden>
+            <p id="session-state" class="session-state"></p>
+            <div id="qr-box" class="qr-area" hidden>
+              <div id="qr-image"></div>
+              <div class="qr-actions">
+                <a id="qr-link" href="#" target="_blank" rel="noopener noreferrer">Open check-in link</a>
+                <button type="button" id="close-session" class="secondary">Close session</button>
+              </div>
+            </div>
+          </div>
+          <p id="session-status" class="status" role="status"></p>
+        </section>
+      </div>
+      <section id="attendance-panel" class="panel attendance" hidden>
+        <div class="section-header">
+          <h2>Attendance list</h2>
+          <p id="attendance-count" class="count"></p>
+        </div>
+        <p id="empty-attendance" class="muted">No students have checked in yet.</p>
+        <div id="attendance-table" hidden>
+          <table>
+            <caption class="visually-hidden">Students who checked in to the selected session</caption>
+            <thead>
+              <tr><th scope="col">Student</th><th scope="col">Time</th></tr>
+            </thead>
+            <tbody id="attendance-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

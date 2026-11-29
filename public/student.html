@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Check-in · Lecture Attendance</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/student.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="frame header-content">
+      <a class="brand" href="/">Lecture Attendance</a>
+      <div class="account" id="account" hidden>
+        <span id="account-name"></span>
+        <button type="button" class="text-button" id="sign-out">Sign out</button>
+      </div>
+    </div>
+  </header>
+  <main class="frame">
+    <h1>Student check-in</h1>
+    <p id="page-status" class="status" role="status">Loading check-in…</p>
+    <section id="login-panel" class="panel narrow" hidden>
+      <h2>Student sign-in</h2>
+      <form id="login-form">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" autocapitalize="none" required maxlength="48">
+        <label for="password">Password</label>
+        <input id="password" type="password" name="password" autocomplete="current-password" required maxlength="128">
+        <button type="submit">Sign in</button>
+        <p id="login-status" class="status" role="status"></p>
+      </form>
+    </section>
+    <section id="check-in-panel" class="panel narrow" hidden>
+      <h2 id="lecture-title"></h2>
+      <p id="lecture-course" class="muted"></p>
+      <p id="check-in-status" class="status" role="status"></p>
+      <button type="button" id="check-in" hidden>Record my attendance</button>
+    </section>
+  </main>
+</body>
+</html>

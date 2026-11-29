@@ -1,0 +1,261 @@
+openapi: 3.0.3
+info:
+  title: Group 8 Lecture Attendance API
+  version: 1.0.0
+  description: Start with POST /api/auth/login. The browser sends the resulting session cookie on same-origin requests.
+servers:
+  - url: /
+security:
+  - sessionCookie: []
+paths:
+  /api/auth/login:
+    post:
+      summary: Sign in as a lecturer or student
+      tags: [Authentication]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, maxLength: 48 }
+                password: { type: string, format: password, maxLength: 128 }
+      responses:
+        '200':
+          description: Signed in. The response sets an HTTP-only cookie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { description: Too many attempts }
+  /api/auth/me:
+    get:
+      summary: Get the signed-in user
+      tags: [Authentication]
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/logout:
+    post:
+      summary: Sign out and clear the session cookie
+      tags: [Authentication]
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/EmptyObject' }
+      responses:
+        '204': { description: Signed out }
+  /api/courses:
+    get:
+      summary: List courses assigned to the lecturer
+      tags: [Lecturer]
+      responses:
+        '200':
+          description: Assigned courses
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer }
+                    code: { type: string }
+                    name: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/courses/{courseId}/sessions:
+    parameters:
+      - name: courseId
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    get:
+      summary: List sessions for an assigned course
+      tags: [Lecturer]
+      responses:
+        '200':
+          description: Newest sessions first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Open an attendance session for an assigned course
+      tags: [Lecturer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, durationMinutes]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 80 }
+                durationMinutes: { type: integer, enum: [5, 10, 15, 30] }
+      responses:
+        '201':
+          description: New session
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadInput' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      summary: Get an owned session and its attendance list
+      tags: [Lecturer]
+      responses:
+        '200':
+          description: Session detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Session'
+                  - type: object
+                    properties:
+                      enrolledCount: { type: integer }
+                      checkInUrl: { type: string, format: uri, nullable: true }
+                      records:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            studentId: { type: integer }
+                            studentName: { type: string }
+                            username: { type: string }
+                            checkedInAt: { type: integer, format: int64 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/sessions/{sessionId}/qr:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      summary: Get the PNG QR code for an open, owned session
+      tags: [Lecturer]
+      responses:
+        '200':
+          description: QR code
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Attendance window ended }
+  /api/sessions/{sessionId}/close:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      summary: Close an owned session
+      tags: [Lecturer]
+      requestBody: { $ref: '#/components/requestBodies/EmptyObject' }
+      responses:
+        '200':
+          description: Updated session or its existing terminal state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/check-ins/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[a-f0-9]{48}$' }
+    get:
+      summary: Get the lecture and the signed-in student's check-in status
+      tags: [Student]
+      responses:
+        '200':
+          description: Check-in detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Session'
+                  - type: object
+                    properties:
+                      courseCode: { type: string }
+                      courseName: { type: string }
+                      checkedInAt: { type: integer, format: int64, nullable: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Record attendance for the signed-in, enrolled student
+      tags: [Student]
+      requestBody: { $ref: '#/components/requestBodies/EmptyObject' }
+      responses:
+        '201':
+          description: Attendance recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  checkedInAt: { type: integer, format: int64 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Already checked in or attendance window ended }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: attendance_session
+  parameters:
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  requestBodies:
+    EmptyObject:
+      required: true
+      content:
+        application/json:
+          schema: { type: object }
+          example: {}
+  responses:
+    BadInput: { description: Invalid input }
+    Unauthorized: { description: Sign-in required or credentials invalid }
+    Forbidden: { description: Account role or request origin is not allowed }
+    NotFound: { description: The resource is unavailable for this account }
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [lecturer, student] }
+    Session:
+      type: object
+      description: Timestamps are Unix milliseconds.
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        openedAt: { type: integer, format: int64 }
+        expiresAt: { type: integer, format: int64 }
+        closedAt: { type: integer, format: int64, nullable: true }
+        status: { type: string, enum: [open, closed, expired] }
