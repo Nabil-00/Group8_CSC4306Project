@@ -24,13 +24,13 @@ const upsertUser = `
 `;
 const upsertCourse = `
   INSERT INTO courses (code, name, lecturer_id)
-  SELECT 'CSC4306', 'Net Centric Computing', id FROM users WHERE username = 'lecturer'
+  SELECT ?, ?, id FROM users WHERE username = 'lecturer'
   ON CONFLICT (code) DO UPDATE SET lecturer_id = excluded.lecturer_id
 `;
 const enroll = `
   INSERT INTO enrollments (course_id, student_id)
   SELECT c.id, u.id FROM courses AS c CROSS JOIN users AS u
-  WHERE c.code = 'CSC4306' AND u.username IN ('student', 'student2')
+  WHERE c.code = ? AND u.username = ?
   ON CONFLICT (course_id, student_id) DO NOTHING
 `;
 
@@ -40,10 +40,13 @@ try {
     ...demoUsers.map(({ username, name, role }, index) => ({
       sql: upsertUser, args: [username, name, role, hashes[index]],
     })),
-    upsertCourse,
-    enroll,
+    { sql: upsertCourse, args: ['CSC4306', 'Net Centric Computing'] },
+    { sql: upsertCourse, args: ['DEMO101', 'QR Practice'] },
+    { sql: enroll, args: ['CSC4306', 'student'] },
+    { sql: enroll, args: ['CSC4306', 'student2'] },
+    { sql: enroll, args: ['DEMO101', 'student2'] },
   ], 'write');
-  console.log('Seeded CSC4306 and the lecturer, student, and student2 demo accounts.');
+  console.log('Seeded CSC4306, DEMO101, and the lecturer, student, and student2 demo accounts.');
 } finally {
   database.close();
 }
