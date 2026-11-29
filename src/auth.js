@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { parseCookie } from 'cookie';
+import { statement } from './db.js';
 
 const deriveKey = promisify(scrypt);
 const sessionCookie = 'attendance_session';
@@ -27,16 +28,14 @@ export function publicUser({ id, username, full_name, role }) {
 export function createAuth(database, secure) {
   const cookieOptions = { httpOnly: true, sameSite: 'lax', secure, path: '/' };
 
-  const findUser = database.prepare(`
+  const findUser = statement(database, `
     SELECT u.id, u.username, u.full_name, u.role
     FROM login_sessions AS l JOIN users AS u ON u.id = l.user_id
     WHERE l.token_hash = ? AND l.expires_at > ?
   `);
-  const addSession = database.prepare(`
-    INSERT INTO login_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)
-  `);
-  const deleteSession = database.prepare('DELETE FROM login_sessions WHERE token_hash = ?');
-  const deleteExpired = database.prepare('DELETE FROM login_sessions WHERE expires_at <= ?');
+  const addSession = 'INSERT INTO login_sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)';
+  const deleteSession = 'DELETE FROM login_sessions WHERE token_hash = ?';
+  const deleteExpired = 'DELETE FROM login_sessions WHERE expires_at <= ?';
 
   function digest(token) {
     return createHash('sha256').update(token).digest('hex');
@@ -49,8 +48,8 @@ export function createAuth(database, secure) {
 
   return {
     requireUser(role) {
-      return (req, res, next) => {
-        const user = findUser.get(cookieDigest(req), Date.now());
+      return async (req, res, next) => {
+        const user = await findUser.get(cookieDigest(req), Date.now());
         if (!user) return res.status(401).json({ message: 'Sign in to continue.' });
         if (role && user.role !== role) {
           return res.status(403).json({ message: `This action requires a ${role} account.` });
@@ -59,16 +58,18 @@ export function createAuth(database, secure) {
         return next();
       };
     },
-    signIn(req, res, userId) {
+    async signIn(req, res, userId) {
       const now = Date.now();
       const token = randomBytes(32).toString('hex');
-      deleteExpired.run(now);
-      deleteSession.run(cookieDigest(req));
-      addSession.run(digest(token), userId, now + sessionLifetime);
+      await database.batch([
+        { sql: deleteExpired, args: [now] },
+        { sql: deleteSession, args: [cookieDigest(req)] },
+        { sql: addSession, args: [digest(token), userId, now + sessionLifetime] },
+      ], 'write');
       res.cookie(sessionCookie, token, { ...cookieOptions, maxAge: sessionLifetime });
     },
-    signOut(req, res) {
-      deleteSession.run(cookieDigest(req));
+    async signOut(req, res) {
+      await database.execute({ sql: deleteSession, args: [cookieDigest(req)] });
       res.clearCookie(sessionCookie, cookieOptions);
     },
   };

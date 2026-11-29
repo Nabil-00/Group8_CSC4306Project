@@ -39,7 +39,13 @@ Run `npm test` to check sign-in and sign-out, permissions by role and enrollment
 
 The signed-in lecturer dashboard and student check-in page each scored 100 in a local Lighthouse 13.6.0 accessibility audit. A separate Chromium test decoded the QR image, recorded attendance in a mobile viewport, and verified that the lecturer's list updated.
 
-## Deployment settings
+## Deploy on Vercel
+
+Connect a Turso database and set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in the Vercel project. Run `npm run seed` once with those values and the three demo password variables. The seed script creates the schema, accounts, and course in the hosted database. The app uses the production domain for QR links. Set `PUBLIC_ORIGIN` if you want to use a different public HTTPS origin.
+
+After deploying, open `/health` and run through the demo with both roles. The hosted database keeps attendance records across deployments.
+
+## Deploy on a Node.js host
 
 Use a Node.js host with HTTPS and a persistent disk for SQLite. Set `NODE_ENV=production` and use the port supplied by the host. Set `PUBLIC_ORIGIN` to the public HTTPS origin and `DB_PATH` to a writable path on the persistent disk.
 

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import QRCode from 'qrcode';
+import { statement } from './db.js';
 
 const qrTokenFormat = /^[a-f0-9]{48}$/;
 const allowedDurations = [5, 10, 15, 30];
@@ -27,29 +28,29 @@ export function attendanceRoutes(database, auth, origin) {
   const lecturer = auth.requireUser('lecturer');
   const student = auth.requireUser('student');
 
-  const courses = database.prepare('SELECT id, code, name FROM courses WHERE lecturer_id = ? ORDER BY code');
-  const ownedCourse = database.prepare('SELECT id FROM courses WHERE id = ? AND lecturer_id = ?');
-  const courseSessions = database.prepare(`
+  const courses = statement(database, 'SELECT id, code, name FROM courses WHERE lecturer_id = ? ORDER BY code');
+  const ownedCourse = statement(database, 'SELECT id FROM courses WHERE id = ? AND lecturer_id = ?');
+  const courseSessions = statement(database, `
     SELECT * FROM attendance_sessions WHERE course_id = ? ORDER BY opened_at DESC, id DESC
   `);
-  const ownedSession = database.prepare(`
+  const ownedSession = statement(database, `
     SELECT s.* FROM attendance_sessions AS s JOIN courses AS c ON c.id = s.course_id
     WHERE s.id = ? AND c.lecturer_id = ?
   `);
-  const addSession = database.prepare(`
+  const addSession = statement(database, `
     INSERT INTO attendance_sessions (course_id, title, token, opened_at, expires_at)
     VALUES (?, ?, ?, ?, ?) RETURNING *
   `);
-  const closeSession = database.prepare(`
+  const closeSession = statement(database, `
     UPDATE attendance_sessions SET closed_at = ? WHERE id = ? AND closed_at IS NULL AND expires_at > ?
   `);
-  const courseSize = database.prepare('SELECT COUNT(*) AS count FROM enrollments WHERE course_id = ?');
-  const records = database.prepare(`
+  const courseSize = statement(database, 'SELECT COUNT(*) AS count FROM enrollments WHERE course_id = ?');
+  const records = statement(database, `
     SELECT u.id AS studentId, u.full_name AS studentName, u.username, a.checked_in_at AS checkedInAt
     FROM attendance_records AS a JOIN users AS u ON u.id = a.student_id
     WHERE a.session_id = ? ORDER BY a.checked_in_at, a.student_id
   `);
-  const enrolledSession = database.prepare(`
+  const enrolledSession = statement(database, `
     SELECT s.*, c.code AS course_code, c.name AS course_name, a.checked_in_at
     FROM attendance_sessions AS s
     JOIN courses AS c ON c.id = s.course_id
@@ -57,7 +58,7 @@ export function attendanceRoutes(database, auth, origin) {
     LEFT JOIN attendance_records AS a ON a.session_id = s.id AND a.student_id = e.student_id
     WHERE s.token = ?
   `);
-  const addRecord = database.prepare(`
+  const addRecord = statement(database, `
     INSERT INTO attendance_records (session_id, student_id, checked_in_at)
     SELECT s.id, e.student_id, ?
     FROM attendance_sessions AS s
@@ -67,15 +68,15 @@ export function attendanceRoutes(database, auth, origin) {
     RETURNING checked_in_at
   `);
 
-  function findCourse(req, res, next) {
-    const course = ownedCourse.get(readId(req.params.courseId), req.user.id);
+  async function findCourse(req, res, next) {
+    const course = await ownedCourse.get(readId(req.params.courseId), req.user.id);
     if (!course) return res.status(404).json({ message: 'Course not found.' });
     req.course = course;
     return next();
   }
 
-  function findSession(req, res, next) {
-    const session = ownedSession.get(readId(req.params.sessionId), req.user.id);
+  async function findSession(req, res, next) {
+    const session = await ownedSession.get(readId(req.params.sessionId), req.user.id);
     if (!session) return res.status(404).json({ message: 'Attendance session not found.' });
     req.attendanceSession = session;
     return next();
@@ -85,34 +86,36 @@ export function attendanceRoutes(database, auth, origin) {
     return res.status(404).json({ message: 'This attendance link is unavailable for your account.' });
   }
 
-  router.get('/courses', lecturer, (req, res) => {
-    res.json(courses.all(req.user.id));
+  router.get('/courses', lecturer, async (req, res) => {
+    res.json(await courses.all(req.user.id));
   });
 
-  router.get('/courses/:courseId/sessions', lecturer, findCourse, (req, res) => {
-    res.json(courseSessions.all(req.course.id).map(session => sessionView(session)));
+  router.get('/courses/:courseId/sessions', lecturer, findCourse, async (req, res) => {
+    const sessions = await courseSessions.all(req.course.id);
+    res.json(sessions.map(session => sessionView(session)));
   });
 
-  router.post('/courses/:courseId/sessions', lecturer, findCourse, (req, res) => {
+  router.post('/courses/:courseId/sessions', lecturer, findCourse, async (req, res) => {
     const { title, durationMinutes } = req.body;
     const name = typeof title === 'string' ? title.trim() : '';
     if (!name || name.length > 80 || !allowedDurations.includes(durationMinutes)) {
       return res.status(400).json({ message: 'Enter a session title (1–80 characters) and select a listed duration.' });
     }
     const now = Date.now();
-    const session = addSession.get(
+    const session = await addSession.get(
       req.course.id, name, randomBytes(24).toString('hex'), now, now + durationMinutes * 60_000,
     );
     return res.status(201).json(sessionView(session, now));
   });
 
-  router.get('/sessions/:sessionId', lecturer, findSession, (req, res) => {
+  router.get('/sessions/:sessionId', lecturer, findSession, async (req, res) => {
     const session = req.attendanceSession;
     const status = sessionView(session);
+    const [size, attendance] = await Promise.all([courseSize.get(session.course_id), records.all(session.id)]);
     res.json({
       ...status,
-      enrolledCount: courseSize.get(session.course_id).count,
-      records: records.all(session.id),
+      enrolledCount: size.count,
+      records: attendance,
       checkInUrl: status.status === 'open' ? new URL(`/check-in/${session.token}`, origin).href : null,
     });
   });
@@ -127,15 +130,16 @@ export function attendanceRoutes(database, auth, origin) {
     return res.type('png').send(image);
   });
 
-  router.post('/sessions/:sessionId/close', lecturer, findSession, (req, res) => {
+  router.post('/sessions/:sessionId/close', lecturer, findSession, async (req, res) => {
     const now = Date.now();
-    closeSession.run(now, req.attendanceSession.id, now);
-    res.json(sessionView(ownedSession.get(req.attendanceSession.id, req.user.id), now));
+    await closeSession.run(now, req.attendanceSession.id, now);
+    const session = await ownedSession.get(req.attendanceSession.id, req.user.id);
+    res.json(sessionView(session));
   });
 
-  router.get('/check-ins/:token', student, (req, res) => {
+  router.get('/check-ins/:token', student, async (req, res) => {
     const { token } = req.params;
-    const session = qrTokenFormat.test(token) && enrolledSession.get(req.user.id, token);
+    const session = qrTokenFormat.test(token) && await enrolledSession.get(req.user.id, token);
     if (!session) return sendUnavailable(res);
     return res.json({
       ...sessionView(session),
@@ -145,14 +149,14 @@ export function attendanceRoutes(database, auth, origin) {
     });
   });
 
-  router.post('/check-ins/:token', student, (req, res) => {
+  router.post('/check-ins/:token', student, async (req, res) => {
     const { token } = req.params;
     if (!qrTokenFormat.test(token)) return sendUnavailable(res);
     const now = Date.now();
-    const record = addRecord.get(now, req.user.id, token, now);
+    const record = await addRecord.get(now, req.user.id, token, now);
     if (record) return res.status(201).json({ checkedInAt: record.checked_in_at });
 
-    const session = enrolledSession.get(req.user.id, token);
+    const session = await enrolledSession.get(req.user.id, token);
     if (!session) return sendUnavailable(res);
     if (session.checked_in_at !== null) {
       return res.status(409).json({ message: 'Your attendance has already been recorded.' });

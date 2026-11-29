@@ -1,5 +1,5 @@
 import { hashPassword } from './auth.js';
-import { openDatabase } from './db.js';
+import { initializeDatabase, openDatabase } from './db.js';
 
 const demoUsers = [
   { username: 'lecturer', name: 'Demo Lecturer', role: 'lecturer', env: 'DEMO_LECTURER_PASSWORD' },
@@ -17,33 +17,33 @@ const passwords = demoUsers.map(({ env }) => {
 if (new Set(passwords).size !== passwords.length) throw new Error('Use a different password for each demo account.');
 
 const hashes = await Promise.all(passwords.map(hashPassword));
-const database = openDatabase();
-const upsertUser = database.prepare(`
+const database = await openDatabase();
+const upsertUser = `
   INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?)
   ON CONFLICT (username) DO UPDATE SET password_hash = excluded.password_hash
-  RETURNING id
-`);
-const upsertCourse = database.prepare(`
-  INSERT INTO courses (code, name, lecturer_id) VALUES ('CSC4306', 'Net Centric Computing', ?)
+`;
+const upsertCourse = `
+  INSERT INTO courses (code, name, lecturer_id)
+  SELECT 'CSC4306', 'Net Centric Computing', id FROM users WHERE username = 'lecturer'
   ON CONFLICT (code) DO UPDATE SET lecturer_id = excluded.lecturer_id
-  RETURNING id
-`);
-const enroll = database.prepare(`
-  INSERT INTO enrollments (course_id, student_id) VALUES (?, ?)
+`;
+const enroll = `
+  INSERT INTO enrollments (course_id, student_id)
+  SELECT c.id, u.id FROM courses AS c CROSS JOIN users AS u
+  WHERE c.code = 'CSC4306' AND u.username IN ('student', 'student2')
   ON CONFLICT (course_id, student_id) DO NOTHING
-`);
+`;
 
-database.exec('BEGIN IMMEDIATE');
 try {
-  const [lecturer, ...students] = demoUsers.map(({ username, name, role }, index) =>
-    upsertUser.get(username, name, role, hashes[index]));
-  const course = upsertCourse.get(lecturer.id);
-  for (const student of students) enroll.run(course.id, student.id);
-  database.exec('COMMIT');
+  if (process.env.TURSO_DATABASE_URL) await initializeDatabase(database);
+  await database.batch([
+    ...demoUsers.map(({ username, name, role }, index) => ({
+      sql: upsertUser, args: [username, name, role, hashes[index]],
+    })),
+    upsertCourse,
+    enroll,
+  ], 'write');
   console.log('Seeded CSC4306 and the lecturer, student, and student2 demo accounts.');
-} catch (error) {
-  database.exec('ROLLBACK');
-  throw error;
 } finally {
   database.close();
 }

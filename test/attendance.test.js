@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { after, before, test } from 'node:test';
 import { createApp } from '../src/app.js';
 import { hashPassword } from '../src/auth.js';
-import { openDatabase } from '../src/db.js';
+import { openDatabase, statement } from '../src/db.js';
 
 const publicOrigin = 'https://attendance.example.org';
 const password = randomBytes(15).toString('hex');
@@ -14,19 +14,20 @@ let baseUrl;
 let courseId;
 
 before(async () => {
-  database = openDatabase(':memory:');
+  database = await openDatabase(':memory:');
   const hash = await hashPassword(password);
-  const insert = database.prepare(`
+  const insert = statement(database, `
     INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?) RETURNING id
   `);
-  const lecturerId = insert.get('lecturer', 'Test Lecturer', 'lecturer', hash).id;
-  insert.get('other-lecturer', 'Other Lecturer', 'lecturer', hash);
-  const studentId = insert.get('student', 'Test Student', 'student', hash).id;
-  insert.get('outsider', 'Unenrolled Student', 'student', hash);
-  courseId = database.prepare(`
+  const lecturer = await insert.get('lecturer', 'Test Lecturer', 'lecturer', hash);
+  await insert.get('other-lecturer', 'Other Lecturer', 'lecturer', hash);
+  const student = await insert.get('student', 'Test Student', 'student', hash);
+  await insert.get('outsider', 'Unenrolled Student', 'student', hash);
+  const course = await statement(database, `
     INSERT INTO courses (code, name, lecturer_id) VALUES ('CSC4306', 'Net Centric Computing', ?) RETURNING id
-  `).get(lecturerId).id;
-  database.prepare('INSERT INTO enrollments VALUES (?, ?)').run(courseId, studentId);
+  `).get(lecturer.id);
+  courseId = course.id;
+  await database.execute({ sql: 'INSERT INTO enrollments VALUES (?, ?)', args: [courseId, student.id] });
   server = createApp({ database, origin: publicOrigin }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -136,8 +137,10 @@ test('closed and expired sessions reject new attendance', async () => {
       assert.equal(first.closedAt, second.closedAt);
     } else {
       const past = Date.now() - 60_000;
-      database.prepare('UPDATE attendance_sessions SET opened_at = ?, expires_at = ? WHERE id = ?')
-        .run(past - 300_000, past, session.id);
+      await database.execute({
+        sql: 'UPDATE attendance_sessions SET opened_at = ?, expires_at = ? WHERE id = ?',
+        args: [past - 300_000, past, session.id],
+      });
     }
 
     const result = await request(`/check-ins/${token}`, { cookie: student, body: {} });

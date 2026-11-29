@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "regions": ["dub1"],
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{public/**,src/schema.sql,node_modules/swagger-ui-dist/swagger-ui-bundle.js,node_modules/swagger-ui-dist/swagger-ui.css}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import swaggerAssets from 'swagger-ui-dist';
 import { attendanceRoutes } from './attendance.js';
 import { createAuth, publicUser, verifyPassword } from './auth.js';
+import { statement } from './db.js';
 
 const publicDir = fileURLToPath(new URL('../public/', import.meta.url));
 
@@ -23,7 +24,7 @@ export function createApp({ database, origin, trustProxy = 0 }) {
   }));
 
   const auth = createAuth(database, secure);
-  const userByUsername = database.prepare('SELECT * FROM users WHERE username = ?');
+  const userByUsername = statement(database, 'SELECT * FROM users WHERE username = ?');
   const limitLogin = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 30,
@@ -62,15 +63,15 @@ export function createApp({ database, origin, trustProxy = 0 }) {
         || password.length < 1 || password.length > 128) {
       return res.status(400).json({ message: 'Enter a valid username and password.' });
     }
-    const user = userByUsername.get(login);
+    const user = await userByUsername.get(login);
     const valid = await verifyPassword(password, user?.password_hash);
     if (!user || !valid) return res.status(401).json({ message: 'Username or password is incorrect.' });
-    auth.signIn(req, res, user.id);
+    await auth.signIn(req, res, user.id);
     return res.json(publicUser(user));
   });
 
-  api.post('/auth/logout', (req, res) => {
-    auth.signOut(req, res);
+  api.post('/auth/logout', async (req, res) => {
+    await auth.signOut(req, res);
     res.status(204).end();
   });
 
