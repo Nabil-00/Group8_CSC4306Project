@@ -19,7 +19,7 @@ async function loadCheckIn() {
     if (session.checkedInAt !== null) {
       status('check-in-status', `Attendance recorded at ${localTime(session.checkedInAt)}.`, 'success');
     } else if (session.status !== 'open') {
-      status('check-in-status', 'The attendance window has ended.Ask your lecturer what to do next ', 'error');
+    status ('check-in-status', 'The attendance window has ended. Ask your lecturer what to do next.', 'error');
     } else {
       status('check-in-status', `Check in by ${localTime(session.expiresAt)}.`);
       expiryTimer = setTimeout(loadCheckIn, Math.max(1000, session.expiresAt - Date.now() + 250));
