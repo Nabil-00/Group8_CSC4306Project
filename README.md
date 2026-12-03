@@ -28,14 +28,23 @@ npm start
 
 The seed command creates both demo courses and their enrollments. You can rerun it after changing a demo password. It updates the passwords and reuses the existing courses and enrollments.
 
-Open [http://localhost:3000](http://localhost:3000). To demo from a phone, connect it to the same Wi-Fi network as the computer running the app. Set `PUBLIC_ORIGIN` to the computer's LAN address and port, restart the app, and open that address on both devices.
+Open [http://localhost:3000](http://localhost:3000).
 
 ## Demo the flow
 
-1. Sign in as `lecturer` and open a session for CSC4306.
-2. Open the check-in link in a separate browser profile or scan the QR code from a phone that can reach the server.
-3. Sign in as `student`, select **Record my attendance**, and check that the lecturer's list updates.
-4. Close the session, then open the same link as `student2` to check that the app rejects a new check-in.
+Use your local setup or open the [hosted demo](https://group8-qr-attendance.vercel.app). The seed data gives the lecturer two courses so you can check both successful attendance and enrollment restrictions.
+
+| Course | Enrolled demo students |
+| --- | --- |
+| `CSC4306` Net Centric Computing | `student`, `student2` |
+| `DEMO101` QR Practice | `student2` |
+
+1. Sign in as `lecturer`, select `CSC4306`, and open a session.
+2. Scan the QR code on a phone or open the check-in link in a separate browser profile. Sign in as `student`, select **Record my attendance**, and confirm the lecturer's list shows one record.
+3. Close the session. Reopen the link as `student` to check that the confirmation still appears. Open it as `student2` to see the closed check-in message.
+4. Open a fresh session for `DEMO101`. Try the link as `student` and confirm it is unavailable. Try it as `student2` and record attendance.
+
+For a local phone demo, connect both devices to the same Wi-Fi network. Set `PUBLIC_ORIGIN` to the computer's LAN address and port, such as `http://192.168.1.20:3000`, and restart the app. Open that address on the lecturer's device before generating the QR code. If the camera cannot scan it, open the check-in link directly.
 
 The QR link stops accepting check-ins when time runs out or the lecturer closes the session. While it's open, an enrolled student can use a forwarded link from outside the classroom.
 
