@@ -70,12 +70,26 @@ The signed-in lecturer dashboard and student check-in page each scored 100 in a 
 
 ## Deploy on Vercel
 
-Connect a Turso database and set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in the Vercel project. Run `npm run seed` once with those values and the three demo password variables. The seed script creates the schema, accounts, and course in the hosted database. The app uses the production domain for QR links. Set `PUBLIC_ORIGIN` if you want to use a different public HTTPS origin.
+1. Create a Turso database and add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to the Vercel project's production environment.
+2. On a trusted machine, run `npm ci`, then run `npm run seed` with those same Turso values and the three demo password variables. That command creates the schema, demo accounts, and courses in the hosted database.
+3. Deploy the app. If it uses a custom public domain, set `PUBLIC_ORIGIN` to that HTTPS origin so QR links use the same address as the lecturer's browser.
+4. Check `/health` on the deployed site, then run through the demo with both roles.
 
-After deploying, open `/health` and run through the demo with both roles. The hosted database keeps attendance records across deployments.
+The hosted database keeps attendance records across deployments.
 
 ## Deploy on a Node.js host
 
 Use a Node.js host with HTTPS and a persistent disk for SQLite. Set `NODE_ENV=production` and use the port supplied by the host. Set `PUBLIC_ORIGIN` to the public HTTPS origin and `DB_PATH` to a writable path on the persistent disk.
 
-If the host uses a reverse proxy, set `TRUST_PROXY_HOPS` to the number of trusted hops and route all traffic to the app through that proxy. Run `npm ci`, set the demo password environment variables, then run `npm run seed` and `npm start`. The health endpoint is `/health`.
+If the host uses a reverse proxy, set `TRUST_PROXY_HOPS` to the number of trusted hops and route all traffic to the app through that proxy. Run `npm ci`, set the demo password environment variables, then run `npm run seed` and `npm start`.
+
+## Check deployment health
+
+Open `/health` on your deployment or run `curl -i https://YOUR_APP_DOMAIN/health` with your domain in place of `YOUR_APP_DOMAIN`.
+
+| Response | What to check |
+| --- | --- |
+| `200` with `{"status":"ok"}` | The app reached the database. Try one lecturer and one student sign-in next. |
+| `503` with `{"status":"unavailable"}` | The app responded, but the database query failed. Check the Turso URL and token, or the SQLite file path and permissions on a Node.js host. |
+
+If the route fails before returning either response, check the host's startup logs and environment settings.
