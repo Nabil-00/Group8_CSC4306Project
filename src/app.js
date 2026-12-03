@@ -83,7 +83,16 @@ export function createApp({ database, origin, trustProxy = 0 }) {
   api.use((req, res) => res.status(404).json({ message: 'API endpoint not found.' }));
   app.use('/api', api);
 
-  app.get('/health', (req, res) => res.json({ status: 'ok' }));
+  const checkDatabase = statement(database, 'SELECT 1');
+  app.get('/health', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      await checkDatabase.get();
+      return res.json({ status: 'ok' });
+    } catch {
+      return res.status(503).json({ status: 'unavailable' });
+    }
+  });
   app.get('/', (req, res) => res.sendFile('index.html', { root: publicDir }));
   app.get('/lecturer', (req, res) => res.sendFile('lecturer.html', { root: publicDir }));
   app.get(['/student', '/check-in/:token'], (req, res) => {
