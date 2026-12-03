@@ -98,8 +98,11 @@ export function attendanceRoutes(database, auth, origin) {
   router.post('/courses/:courseId/sessions', lecturer, findCourse, async (req, res) => {
     const { title, durationMinutes } = req.body;
     const name = typeof title === 'string' ? title.trim() : '';
-    if (!name || name.length > 80 || !allowedDurations.includes(durationMinutes)) {
-      return res.status(400).json({ message: 'Enter a session title (1–80 characters) and select a listed duration.' });
+    if (!name || name.length > 80) {
+      return res.status(400).json({ message: 'Enter a session title with 1 to 80 characters.' });
+    }
+    if (!allowedDurations.includes(durationMinutes)) {
+      return res.status(400).json({ message: 'Choose one of the listed attendance durations.' });
     }
     const now = Date.now();
     const session = await addSession.get(
