@@ -50,7 +50,17 @@ The QR link stops accepting check-ins when time runs out or the lecturer closes 
 
 ## API and data
 
-Open Swagger UI at `/docs`. To try an endpoint that requires sign-in, first send `POST /api/auth/login` to set the session cookie. The OpenAPI description is at `public/openapi.yaml`.
+Open Swagger UI at `/docs` and select **Try it out** on `POST /api/auth/login`. Use the demo credentials for the role you want to test. Swagger uses the session cookie from that response. Run `POST /api/auth/logout` before switching accounts in the same browser. See the [OpenAPI description](public/openapi.yaml) for request fields and responses.
+
+| Check | Request | Expected result |
+| --- | --- | --- |
+| Find a course as the lecturer | `GET /api/courses` | `200` with the lecturer's courses |
+| Open a session for that course | `POST /api/courses/{courseId}/sessions` | `201` with the new session ID |
+| Get the check-in link as the lecturer | `GET /api/sessions/{sessionId}` | `200` with `checkInUrl` while the session is open |
+| Check in as an enrolled student | `POST /api/check-ins/{token}` with `{}` | `201` on the first check-in, `409` on a repeat |
+| Open the same link as an unenrolled student | `GET /api/check-ins/{token}` | `404` |
+
+For the student requests, use the last part of `checkInUrl` as `token`. For the session request, use a title of 1 to 80 characters and a `durationMinutes` value of `5`, `10`, `15`, or `30`.
 
 SQLite stores users, courses, enrollments, attendance sessions, attendance records, and login sessions. The attendance record's primary key prevents duplicate check-ins for the same student and session. The API checks course ownership, enrollment, and session expiry on the server. Passwords are salted and hashed with scrypt.
 
