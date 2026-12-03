@@ -11,12 +11,22 @@ npm ci
 cp .env.example .env
 ```
 
-Set a different demo password for each account in `.env`. Use at least 12 characters per password. The seed script creates `lecturer`, `student`, and `student2` and enrolls both students in CSC4306.
+Fill in these three entries in `.env`. Use a different password for each account, between 12 and 128 characters.
+
+| Account | Password setting |
+| --- | --- |
+| `lecturer` | `DEMO_LECTURER_PASSWORD` |
+| `student` | `DEMO_STUDENT_PASSWORD` |
+| `student2` | `DEMO_SECOND_STUDENT_PASSWORD` |
+
+Leave `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` blank for a local run. The default database file is `data/attendance.sqlite`. Keep `.env` private.
 
 ```sh
 npm run seed
 npm start
 ```
+
+The seed command creates both demo courses and their enrollments. You can rerun it after changing a demo password. It updates the passwords and reuses the existing courses and enrollments.
 
 Open [http://localhost:3000](http://localhost:3000). To demo from a phone, connect it to the same Wi-Fi network as the computer running the app. Set `PUBLIC_ORIGIN` to the computer's LAN address and port, restart the app, and open that address on both devices.
 
